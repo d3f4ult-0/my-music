@@ -1,0 +1,17 @@
+{
+  "appId": "com.mymusic.audio",
+  "appName": "MyMusic",
+  "webDir": "dist",
+  "bundledWebRuntime": false,
+  "backgroundColor": "#121212",
+  "server": {
+    "cleartext": true,
+    "androidScheme": "https"
+  },
+  "android": {
+    "backgroundColor": "#121212",
+    "allowMixedContent": true,
+    "captureInput": true,
+    "webContentsDebuggingEnabled": false
+  }
+}

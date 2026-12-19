@@ -39,7 +39,7 @@ my-music/
 ├── web/
 │   ├── android/                    # Capacitor Android native project (com.mymusic.audio)
 │   ├── dist/                       # Built Trunk WASM + CSS distribution
-│   ├── capacitor.config.ts
+│   ├── capacitor.config.json
 │   └── package.json                # Minimal @capacitor/* CLI deps
 ├── .github/workflows/
 │   ├── android-release.yml         # CI builds Rust WASM, syncs Capacitor, builds 45-55 MB APK
