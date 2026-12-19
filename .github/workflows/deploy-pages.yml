@@ -5,7 +5,9 @@ on:
     branches:
       - main
     paths:
-      - 'web/**'
+      - 'crates/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
       - '.github/workflows/deploy-pages.yml'
   workflow_dispatch:
 
@@ -28,20 +30,24 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
+      - name: Set up Rust Toolchain (with WASM target)
+        uses: dtolnay/rust-toolchain@stable
         with:
-          node-version: 22
-          cache: 'npm'
-          cache-dependency-path: 'web/package-lock.json'
+          targets: wasm32-unknown-unknown
 
-      - name: Install Web Dependencies
-        working-directory: ./web
-        run: npm ci
+      - name: Cache Cargo Build Artifacts
+        uses: Swatinem/rust-cache@v2
 
-      - name: Build Web Application
-        working-directory: ./web
-        run: npm run build
+      - name: Install Trunk CLI
+        run: |
+          mkdir -p ~/.cargo/bin
+          curl -sSL https://github.com/trunk-rs/trunk/releases/download/v0.22.2/trunk-x86_64-unknown-linux-gnu.tar.gz | tar -xz -C ~/.cargo/bin
+
+      - name: Build Rust WASM Application
+        working-directory: ./crates/mymusic-web
+        run: |
+          trunk build --release --skip-version-check --public-url ./ --dist ../../web/dist
+          rm -f ../../web/dist/.trunk-lock
 
       - name: Setup Pages
         uses: actions/configure-pages@v5

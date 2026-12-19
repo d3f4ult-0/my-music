@@ -1,0 +1,9 @@
+[package]
+name = "mymusic-core"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+lofty = { version = "0.22", default-features = false }
+base64 = "0.22"

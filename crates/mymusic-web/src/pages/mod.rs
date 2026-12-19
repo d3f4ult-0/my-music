@@ -1,0 +1,12 @@
+pub mod admin;
+pub mod album;
+pub mod artist;
+pub mod favorites;
+pub mod history;
+pub mod home;
+pub mod offline;
+pub mod peers;
+pub mod playlist_detail;
+pub mod playlists;
+pub mod search;
+pub mod studio;

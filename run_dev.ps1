@@ -1,22 +1,19 @@
-# Powershell Development Runner
+# Powershell Development Runner (100% Pure Rust)
 Write-Host "=========================================" -ForegroundColor Cyan
-Write-Host "   Starting MyMusic Platform (Dev)      " -ForegroundColor Green
+Write-Host "   Starting MyMusic Platform (Rust Dev)  " -ForegroundColor Green
 Write-Host "=========================================" -ForegroundColor Cyan
 
-# 1. Set environment variables
-$env:PYTHONPATH = "server"
+$ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+Set-Location $ScriptDir
 
-# 2. Check and seed database if necessary
-& ".\.venv\Scripts\python.exe" server\app\services\seed.py
+Write-Host "Starting Rust Axum Backend on http://localhost:8000..." -ForegroundColor Yellow
+$backendJob = Start-Process -FilePath "cargo" -ArgumentList "run", "-p", "mymusic-server" -PassThru
 
-# 3. Start Backend server
-Write-Host "Starting FastAPI Backend on http://localhost:8000..." -ForegroundColor Yellow
-$backendJob = Start-Process -FilePath ".\.venv\Scripts\python.exe" -ArgumentList "-m", "uvicorn", "app.main:app", "--reload", "--port", "8000" -PassThru
+Write-Host "Starting Trunk WASM Dev Server on http://localhost:5173..." -ForegroundColor Yellow
+Set-Location "$ScriptDir\crates\mymusic-web"
+trunk serve
 
-# 4. Start Frontend development server
-Write-Host "Starting Vite React Frontend on http://localhost:5173..." -ForegroundColor Yellow
-Set-Location web
-& "C:\Program Files\nodejs\npm.cmd" run dev
-
-# Stop backend when frontend terminates
-Stop-Process -Id $backendJob.Id -Force
+if ($backendJob -and -not $backendJob.HasExited) {
+    Stop-Process -Id $backendJob.Id -Force
+}
+Set-Location $ScriptDir

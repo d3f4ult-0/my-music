@@ -1,0 +1,16 @@
+pub mod admin;
+pub mod albums;
+pub mod artists;
+pub mod auth;
+pub mod favorites;
+pub mod history;
+pub mod home;
+pub mod library;
+pub mod lyrics;
+pub mod p2p;
+pub mod playlists;
+pub mod reports;
+pub mod search;
+pub mod songs;
+pub mod storage;
+pub mod studio;
