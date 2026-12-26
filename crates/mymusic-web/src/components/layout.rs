@@ -8,7 +8,7 @@ use crate::components::common::{AddToPlaylistModal, ReportModal};
 use crate::components::icons::{
     CheckIcon, ChevronLeftIcon, ChevronRightIcon, DiscIcon, HeartIcon, HistoryIcon, HomeIcon,
     LibraryIcon, ListMusicIcon, PlusIcon, RadioIcon, SearchIcon, SettingsIcon, ShieldIcon,
-    UploadIcon, WifiOffIcon, XIcon,
+    UploadIcon, WifiOffIcon, XIcon, ZapIcon,
 };
 use crate::components::lyrics::{SpicyLyricsFullscreen, SpicyLyricsPanel};
 use crate::components::p2p::P2PUserManualModal;
@@ -366,8 +366,56 @@ pub fn Topbar() -> impl IntoView {
                         <XIcon size=20 />
                     </button>
 
-                    <h3 class="text-lg font-bold text-white mb-1">"Server Connection"</h3>
-                    <p class="text-xs text-neutral-400 mb-4">"Configure Rust host backend URL for Android & LAN streaming"</p>
+                    <h3 class="text-lg font-bold text-white mb-1">"Settings & Device Library"</h3>
+                    <p class="text-xs text-neutral-400 mb-4">"Rescan local device music or configure your Rust peer host URL"</p>
+
+                    // Local Android / Device Library Scan Section
+                    <div class="mb-5 p-3.5 rounded-xl bg-neutral-900/90 border border-border-subtle space-y-3">
+                        <div class="flex items-center justify-between gap-2">
+                            <div>
+                                <div class="text-xs font-bold text-white flex items-center gap-1.5">
+                                    <ZapIcon size=14 class="text-primary" />
+                                    <span>"Local Music Scanner"</span>
+                                </div>
+                                <div class="text-[11px] text-neutral-400 mt-0.5">
+                                    {move || format!("{} indexed track(s) on device", state.offline_tracks.get().len())}
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                disabled=move || state.is_scanning_library.get()
+                                on:click=move |_| state.trigger_android_scan(true)
+                                class="px-3.5 py-2 rounded-lg text-xs font-bold bg-primary text-black hover:bg-primary-hover disabled:opacity-60 transition-colors"
+                            >
+                                {move || if state.is_scanning_library.get() { "Scanning..." } else { "Rescan Library" }}
+                            </button>
+                        </div>
+
+                        <Show when=move || {
+                            let s = state.audio_permission_state.get();
+                            s == "denied" || s == "prompt" || s == "prompt-with-rationale"
+                        }>
+                            <div class="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-200 space-y-2">
+                                <p>"Audio storage permission is needed to auto-detect songs stored on this Android device."</p>
+                                <div class="flex flex-wrap gap-2">
+                                    <button
+                                        type="button"
+                                        on:click=move |_| state.request_android_permission_and_scan()
+                                        class="px-3 py-1 rounded-md bg-amber-400 text-black font-bold text-[11px]"
+                                    >
+                                        "Grant Permission"
+                                    </button>
+                                    <button
+                                        type="button"
+                                        on:click=move |_| state.open_android_settings()
+                                        class="px-3 py-1 rounded-md bg-neutral-800 hover:bg-neutral-700 text-neutral-200 font-semibold text-[11px]"
+                                    >
+                                        "App Settings"
+                                    </button>
+                                </div>
+                            </div>
+                        </Show>
+                    </div>
 
                     <form on:submit=on_save_server.clone() class="space-y-4">
                         <div>
@@ -471,6 +519,36 @@ pub fn AppLayout(children: Children) -> impl IntoView {
 
             <div class="flex-1 flex flex-col min-w-0 overflow-hidden relative">
                 <Topbar />
+
+                <Show when=move || state.is_scanning_library.get()>
+                    <div class="px-4 py-1.5 bg-primary/15 border-b border-primary/30 text-xs text-primary font-semibold flex items-center justify-center gap-2 z-20">
+                        <span class="w-2 h-2 rounded-full bg-primary animate-pulse" />
+                        <span>"Scanning library..."</span>
+                    </div>
+                </Show>
+
+                <Show when=move || {
+                    let s = state.audio_permission_state.get();
+                    s == "denied" || s == "prompt-with-rationale"
+                }>
+                    <div class="px-4 py-2 bg-amber-950/70 border-b border-amber-500/30 text-xs text-amber-100 flex flex-wrap items-center justify-between gap-2 z-20">
+                        <span>"Allow audio storage access to automatically scan and play music saved on your phone."</span>
+                        <div class="flex items-center gap-2">
+                            <button
+                                on:click=move |_| state.request_android_permission_and_scan()
+                                class="px-3 py-1 rounded-full bg-amber-400 text-black font-bold text-[11px]"
+                            >
+                                "Allow Access"
+                            </button>
+                            <button
+                                on:click=move |_| state.open_android_settings()
+                                class="px-3 py-1 rounded-full bg-black/40 border border-amber-400/40 text-amber-200 font-semibold text-[11px]"
+                            >
+                                "Settings"
+                            </button>
+                        </div>
+                    </div>
+                </Show>
 
                 <div class="flex-1 flex min-h-0 overflow-hidden relative">
                     <main

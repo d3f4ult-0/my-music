@@ -1,11 +1,18 @@
 use gloo_storage::{LocalStorage, Storage};
 use mymusic_core::{fallback_dominant_color, OfflineTrack, Song, UserProfile, UserRole};
 use leptos::prelude::*;
+use std::collections::HashSet;
 use wasm_bindgen::closure::Closure;
 use wasm_bindgen::JsCast;
 
 use crate::api::{api_get, api_post_empty, api_post_json, api_delete};
-use crate::storage::offline_db::load_offline_tracks;
+use crate::storage::android_bridge::{
+    attach_android_library_listeners, check_android_audio_permission, clear_hidden_android_ids,
+    get_cached_android_tracks, get_hidden_android_ids, hide_android_track, is_android_local_music_available,
+    is_android_scanned_id, load_cached_android_tracks_local, open_android_app_settings,
+    request_android_audio_permission, scan_android_library, FIRST_LAUNCH_PERM_KEY,
+};
+use crate::storage::offline_db::{load_offline_tracks, remove_offline_track};
 
 const VOLUME_STORAGE_KEY: &str = "mymusic_volume";
 
@@ -61,6 +68,12 @@ pub struct AppStateContext {
     pub eq_version: RwSignal<u64>,
     pub dominant_color: RwSignal<String>,
     pub offline_tracks: RwSignal<Vec<OfflineTrack>>,
+    pub android_tracks: RwSignal<Vec<OfflineTrack>>,
+    pub indexeddb_tracks: RwSignal<Vec<OfflineTrack>>,
+    pub is_scanning_library: RwSignal<bool>,
+    pub audio_permission_state: RwSignal<String>,
+    pub audio_permission_rationale: RwSignal<bool>,
+    pub last_scan_notice: RwSignal<Option<String>>,
     pub playlist_target_song: RwSignal<Option<Song>>,
     pub report_target_song: RwSignal<Option<Song>>,
     pub lyrics_editor_song: RwSignal<Option<Song>>,
@@ -86,12 +99,40 @@ pub fn normalize_hash(hash: &str) -> String {
     }
 }
 
+fn merge_offline_libraries(android: &[OfflineTrack], idb: &[OfflineTrack]) -> Vec<OfflineTrack> {
+    let hidden = get_hidden_android_ids();
+    let mut merged = Vec::with_capacity(android.len() + idb.len());
+    let mut seen_ids: HashSet<i64> = HashSet::new();
+    let mut seen_meta: HashSet<(String, String, u64)> = HashSet::new();
+
+    for item in android.iter().filter(|t| !hidden.contains(&t.id)).chain(idb.iter()) {
+        if !seen_ids.insert(item.id) {
+            continue;
+        }
+        let title_key = item.song.title.trim().to_ascii_lowercase();
+        let artist_key = item
+            .song
+            .artist
+            .as_ref()
+            .map(|a| a.name.trim().to_ascii_lowercase())
+            .unwrap_or_default();
+        if item.size_bytes > 0 && !seen_meta.insert((title_key, artist_key, item.size_bytes)) {
+            continue;
+        }
+        merged.push(item.clone());
+    }
+    merged
+}
+
 pub fn provide_app_state() -> AppStateContext {
     let initial_vol = LocalStorage::get::<String>(VOLUME_STORAGE_KEY)
         .ok()
         .and_then(|s| s.parse::<f64>().ok())
         .map(|v| v.clamp(0.0, 1.0))
         .unwrap_or(0.8);
+
+    let cached_android = load_cached_android_tracks_local();
+    let initial_merged = merge_offline_libraries(&cached_android, &[]);
 
     let ctx = AppStateContext {
         user: RwSignal::new(UserProfile {
@@ -127,7 +168,13 @@ pub fn provide_app_state() -> AppStateContext {
         is_eq_open: RwSignal::new(false),
         eq_version: RwSignal::new(0),
         dominant_color: RwSignal::new("#1e3a5f".to_string()),
-        offline_tracks: RwSignal::new(Vec::new()),
+        offline_tracks: RwSignal::new(initial_merged),
+        android_tracks: RwSignal::new(cached_android),
+        indexeddb_tracks: RwSignal::new(Vec::new()),
+        is_scanning_library: RwSignal::new(false),
+        audio_permission_state: RwSignal::new("unknown".to_string()),
+        audio_permission_rationale: RwSignal::new(false),
+        last_scan_notice: RwSignal::new(None),
         playlist_target_song: RwSignal::new(None),
         report_target_song: RwSignal::new(None),
         lyrics_editor_song: RwSignal::new(None),
@@ -138,6 +185,53 @@ pub fn provide_app_state() -> AppStateContext {
 
     // Load initial offline IndexedDB library
     ctx.refresh_offline();
+
+    // Wire Capacitor Android MediaStore auto-scanner & lifecycle updates
+    if is_android_local_music_available() {
+        let ctx_start = ctx;
+        let ctx_update = ctx;
+        let ctx_fail = ctx;
+        attach_android_library_listeners(
+            move || {
+                ctx_start.is_scanning_library.set(true);
+            },
+            move |tracks| {
+                ctx_update.is_scanning_library.set(false);
+                ctx_update.audio_permission_state.set("granted".to_string());
+                ctx_update.audio_permission_rationale.set(false);
+                ctx_update.android_tracks.set(tracks);
+                ctx_update.sync_merged_offline();
+            },
+            move |err| {
+                ctx_fail.is_scanning_library.set(false);
+                ctx_fail.last_scan_notice.set(Some(err));
+            },
+        );
+
+        let ctx_boot = ctx;
+        wasm_bindgen_futures::spawn_local(async move {
+            if let Ok(cached) = get_cached_android_tracks().await {
+                if !cached.is_empty() {
+                    ctx_boot.android_tracks.set(cached);
+                    ctx_boot.sync_merged_offline();
+                }
+            }
+
+            if let Some(status) = check_android_audio_permission().await {
+                ctx_boot.audio_permission_state.set(status.state.clone());
+                ctx_boot.audio_permission_rationale.set(status.should_show_rationale);
+                if status.granted {
+                    ctx_boot.trigger_android_scan(false);
+                } else {
+                    let already_asked = LocalStorage::get::<String>(FIRST_LAUNCH_PERM_KEY).is_ok();
+                    if !already_asked {
+                        let _ = LocalStorage::set(FIRST_LAUNCH_PERM_KEY, "1".to_string());
+                        ctx_boot.request_android_permission_and_scan();
+                    }
+                }
+            }
+        });
+    }
 
     // Watch browser hashchange events so Back / Forward work seamlessly
     if let Some(win) = web_sys::window() {
@@ -225,12 +319,92 @@ impl AppStateContext {
         }
     }
 
+    pub fn sync_merged_offline(&self) {
+        let merged = merge_offline_libraries(
+            &self.android_tracks.get_untracked(),
+            &self.indexeddb_tracks.get_untracked(),
+        );
+        self.offline_tracks.set(merged);
+    }
+
     pub fn refresh_offline(&self) {
-        let sig = self.offline_tracks;
+        let ctx = *self;
         wasm_bindgen_futures::spawn_local(async move {
             let list = load_offline_tracks().await;
-            sig.set(list);
+            ctx.indexeddb_tracks.set(list);
+            ctx.sync_merged_offline();
         });
+    }
+
+    pub fn trigger_android_scan(&self, force: bool) {
+        if force {
+            clear_hidden_android_ids();
+            self.last_scan_notice.set(None);
+        }
+        if !is_android_local_music_available() {
+            self.refresh_offline();
+            return;
+        }
+        let ctx = *self;
+        ctx.is_scanning_library.set(true);
+        wasm_bindgen_futures::spawn_local(async move {
+            match scan_android_library(force).await {
+                Ok((_, Some(perm))) => {
+                    ctx.audio_permission_state.set(perm.state);
+                    ctx.audio_permission_rationale.set(perm.should_show_rationale);
+                    ctx.is_scanning_library.set(false);
+                }
+                Ok((tracks, None)) => {
+                    ctx.audio_permission_state.set("granted".to_string());
+                    ctx.audio_permission_rationale.set(false);
+                    ctx.android_tracks.set(tracks);
+                    ctx.sync_merged_offline();
+                    ctx.is_scanning_library.set(false);
+                }
+                Err(e) => {
+                    ctx.is_scanning_library.set(false);
+                    ctx.last_scan_notice.set(Some(e));
+                }
+            }
+        });
+    }
+
+    pub fn request_android_permission_and_scan(&self) {
+        if !is_android_local_music_available() {
+            return;
+        }
+        let ctx = *self;
+        wasm_bindgen_futures::spawn_local(async move {
+            if let Some(status) = request_android_audio_permission().await {
+                ctx.audio_permission_state.set(status.state);
+                ctx.audio_permission_rationale.set(status.should_show_rationale);
+                if status.granted {
+                    ctx.trigger_android_scan(true);
+                }
+            }
+        });
+    }
+
+    pub fn open_android_settings(&self) {
+        if !is_android_local_music_available() {
+            return;
+        }
+        wasm_bindgen_futures::spawn_local(async move {
+            let _ = open_android_app_settings().await;
+        });
+    }
+
+    pub fn remove_device_track(&self, song_id: i64) {
+        let ctx = *self;
+        if is_android_scanned_id(song_id) {
+            hide_android_track(song_id);
+            ctx.sync_merged_offline();
+        } else {
+            wasm_bindgen_futures::spawn_local(async move {
+                let _ = remove_offline_track(song_id).await;
+                ctx.refresh_offline();
+            });
+        }
     }
 
     pub fn update_dominant_color(&self, track: &Song) {

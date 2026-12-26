@@ -16,8 +16,8 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
 
-  // Never intercept audio streams or API endpoints
-  if (url.pathname.includes('/api/') || url.pathname.includes('/stream')) {
+  // Never intercept audio streams, local MediaStore proxy paths, or API endpoints
+  if (url.pathname.includes('/api/') || url.pathname.includes('/stream') || url.pathname.includes('/__local_')) {
     return;
   }
   if (event.request.method !== 'GET') {

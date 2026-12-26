@@ -104,6 +104,15 @@ pub fn HomePage() -> impl IntoView {
 
                     <div class="flex flex-wrap items-center gap-2 pt-1">
                         <button
+                            on:click=move |_| state.trigger_android_scan(true)
+                            disabled=move || state.is_scanning_library.get() || is_scanning.get()
+                            class="px-4 py-2 bg-gradient-to-r from-primary to-emerald-400 text-black font-extrabold text-xs rounded-xl hover:scale-105 active:scale-95 disabled:opacity-50 transition-all flex items-center gap-1.5 shadow-md"
+                        >
+                            <ZapIcon size=14 />
+                            <span>{move || if state.is_scanning_library.get() { "Scanning..." } else { "Auto-Scan Phone" }}</span>
+                        </button>
+
+                        <button
                             on:click=move |_| {
                                 if let Some(inp) = file_input_ref.get() {
                                     let el: &HtmlInputElement = inp.as_ref();
@@ -111,10 +120,9 @@ pub fn HomePage() -> impl IntoView {
                                 }
                             }
                             disabled=move || is_scanning.get()
-                            class="px-4 py-2 bg-gradient-to-r from-primary to-emerald-400 text-black font-extrabold text-xs rounded-xl hover:scale-105 active:scale-95 disabled:opacity-50 transition-all flex items-center gap-1.5 shadow-md"
+                            class="px-3.5 py-2 bg-surface hover:bg-surface-hover text-white border border-border-subtle rounded-xl text-xs font-semibold flex items-center gap-1.5"
                         >
-                            <ZapIcon size=14 />
-                            <span>"Scan Music Files"</span>
+                            <span>"Pick Files"</span>
                         </button>
 
                         <button

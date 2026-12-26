@@ -9,9 +9,9 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Release Tag (e.g. v2.0.0-rust)'
+        description: 'Release Tag (e.g. v2.0.1-rust)'
         required: false
-        default: 'v2.0.0-rust'
+        default: 'v2.0.1-rust'
 
 permissions:
   contents: write
@@ -109,7 +109,7 @@ jobs:
         run: |
           for apk in build-artifacts/*.apk; do
             echo "=== Verifying signature for $apk ==="
-            $ANDROID_HOME/build-tools/34.0.0/apksigner verify --verbose "$apk" || true
+            $ANDROID_HOME/build-tools/34.0.0/apksigner verify --verbose --min-sdk-version 24 "$apk"
           done
 
       - name: Upload APK Artifacts
@@ -122,34 +122,26 @@ jobs:
         continue-on-error: true
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.event.inputs.release_tag || 'v2.0.0-rust' }}
-          name: MyMusic Player v2.0.0-rust (100% Rust Edition)
+          tag_name: ${{ github.event.inputs.release_tag || 'v2.0.1-rust' }}
+          name: MyMusic Player v2.0.1-rust (Auto MediaStore Scan & Android 12+ Edition)
           draft: false
           prerelease: false
           body: |
-            ### 🦀 MyMusic Player Android Release (v2.0.0-rust)
+            ### 🦀 MyMusic Player Android Release (v2.0.1-rust)
 
-            The entire MyMusic platform—core audio metadata/lyrics engine, backend server, and WebView frontend UI—is now built **100% in Rust** (`mymusic-core` + `mymusic-server` + `mymusic-web` Leptos WASM).
+            The entire MyMusic platform—core audio metadata/lyrics engine, backend server, and WebView frontend UI—is built **100% in Rust** (`mymusic-core` + `mymusic-server` + `mymusic-web` Leptos WASM) with native Android MediaStore auto-scanning.
 
-            - **🦀 Pure Rust Core & WASM Engine**:
-              - Client-side ID3v2 / FLAC / M4A / WAV metadata and embedded cover art extraction powered directly by Rust `lofty` compiled to WebAssembly.
-              - Deterministic SVG cover generation when artwork is missing (never reusing the app icon).
-              - Persistent IndexedDB offline storage (`rexie`) with Tracks, Albums, and Artists tabs, Sort & Search, and Folder/File auto-scan.
-            - **🎧 Full-Screen Mobile Music Player & MediaSession**:
-              - Spotify-like slide-up full-screen player (`MobileFullPlayerModal`) with Artwork / Lyrics switcher, scrubber, Shuffle, Previous, Play/Pause, Next, and 3-state Repeat (`off`, `all`, `one`).
-              - Quick mini-player skip buttons + hardware lockscreen & Bluetooth controls via `navigator.mediaSession`.
-            - **🎛️ Built-in 5-Band Equalizer & Bass Booster**:
-              - Web Audio API 5-Band EQ (60Hz, 230Hz, 910Hz, 3.6kHz, 14kHz, -12dB to +12dB) + Deep Bass Boost (0 to +12dB) + 9 presets.
-            - **🎤 Synced Karaoke Lyrics & LRCLIB Auto-Search**:
-              - 1-click LRCLIB search, `.lrc`/`.txt` file upload, raw editing, tap-to-seek highlighting, and permanent offline IndexedDB caching.
-            - **📡 P2P LAN Sharing & Standalone 45-55 MB Packaging**:
-              - Stream and download tracks across devices over Wi-Fi + full User Manual modal.
-              - Dual V1 + V2 Scheme Signing (`com.mymusic.audio`, `versionCode 6`) for reliable installation.
+            - **📂 Automatic Android Device Music Scanning**:
+              - Queries `MediaStore.Audio.Media.EXTERNAL_CONTENT_URI` on a background thread (excludes `< 10s` clips and `/Ringtones`, `/Notifications`, `/Alarms`), caches indexed tracks locally, deduplicates, and prunes deleted files.
+              - Clean runtime permissions (`READ_EXTERNAL_STORAGE` on Android 12 and below, `READ_MEDIA_AUDIO` on Android 13+) with rationale/settings fallback and automatic scan on launch + resume.
+              - Same-origin HTTPS Range streaming (`206 Partial Content`) + embedded/thumbnail album art for Scoped Storage compatibility and working 5-band Web Audio Equalizer.
+            - **📦 Android Packaging & Signing Hardening (`versionCode 7`)**:
+              - V1 + V2 + V3 APK signing with `mymusic-release.keystore`, clean `META-INF` packaging, and uncompressed (`noCompress`) media/soundpack assets.
 
             #### 📦 Download APKs
-            - **[MyMusic-Player.apk](https://github.com/${{ github.repository }}/releases/download/v2.0.0-rust/MyMusic-Player.apk)** (⭐ Recommended: Standalone Rust Edition)
-            - **[MyMusic-release.apk](https://github.com/${{ github.repository }}/releases/download/v2.0.0-rust/MyMusic-release.apk)**
-            - **[MyMusic-debug.apk](https://github.com/${{ github.repository }}/releases/download/v2.0.0-rust/MyMusic-debug.apk)**
+            - **[MyMusic-Player.apk](https://github.com/${{ github.repository }}/releases/download/v2.0.1-rust/MyMusic-Player.apk)** (⭐ Recommended: Standalone Rust Edition)
+            - **[MyMusic-release.apk](https://github.com/${{ github.repository }}/releases/download/v2.0.1-rust/MyMusic-release.apk)**
+            - **[MyMusic-debug.apk](https://github.com/${{ github.repository }}/releases/download/v2.0.1-rust/MyMusic-debug.apk)**
           files: build-artifacts/*.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

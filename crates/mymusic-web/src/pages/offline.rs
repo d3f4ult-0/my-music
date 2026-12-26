@@ -12,7 +12,7 @@ use crate::components::icons::{
 };
 use crate::components::lyrics::LyricsEditorModal;
 use crate::state::{default_cover_fallback, format_bytes, format_time, AppStateContext};
-use crate::storage::offline_db::{clear_all_offline_tracks, remove_offline_track, scan_device_files};
+use crate::storage::offline_db::{clear_all_offline_tracks, scan_device_files};
 
 #[derive(Clone, PartialEq)]
 struct AlbumGroup {
@@ -252,6 +252,15 @@ pub fn OfflinePage() -> impl IntoView {
                 <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
                     <div class="flex flex-wrap items-center gap-2">
                         <button
+                            on:click=move |_| state.trigger_android_scan(true)
+                            disabled=move || state.is_scanning_library.get() || is_scanning.get()
+                            class="px-4 py-2.5 bg-gradient-to-r from-primary to-emerald-400 text-black font-extrabold text-xs rounded-xl hover:scale-105 active:scale-95 disabled:opacity-60 transition-all flex items-center gap-2 shadow-lg"
+                        >
+                            <ZapIcon size=15 />
+                            <span>{move || if state.is_scanning_library.get() { "Scanning..." } else { "Rescan Library" }}</span>
+                        </button>
+
+                        <button
                             on:click=move |_| {
                                 if let Some(el) = file_input_ref.get() {
                                     let inp: &HtmlInputElement = el.as_ref();
@@ -259,9 +268,9 @@ pub fn OfflinePage() -> impl IntoView {
                                 }
                             }
                             disabled=move || is_scanning.get()
-                            class="px-4 py-2.5 bg-gradient-to-r from-primary to-emerald-400 text-black font-extrabold text-xs rounded-xl hover:scale-105 active:scale-95 transition-all flex items-center gap-2 shadow-lg"
+                            class="px-3.5 py-2.5 bg-surface hover:bg-surface-hover text-neutral-200 border border-border-subtle font-semibold text-xs rounded-xl flex items-center gap-1.5"
                         >
-                            <ZapIcon size=15 />
+                            <FolderPlusIcon size=15 />
                             <span>"Pick Music Files"</span>
                         </button>
 
@@ -771,10 +780,7 @@ pub fn OfflinePage() -> impl IntoView {
                                                     </button>
                                                     <button
                                                         on:click=move |_| {
-                                                            wasm_bindgen_futures::spawn_local(async move {
-                                                                let _ = remove_offline_track(sid).await;
-                                                                state.refresh_offline();
-                                                            });
+                                                            state.remove_device_track(sid);
                                                         }
                                                         class="p-1.5 text-neutral-500 hover:text-red-400 hover:bg-surface rounded-lg"
                                                         title="Remove track"
